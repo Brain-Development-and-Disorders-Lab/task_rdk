@@ -41,12 +41,21 @@ i18next.init({
   },
 });
 
+// Unique identifier for experiment session
+const sessionId = `rdk_task_${Date.now()}`;
+console.info("Experiment Session:", sessionId);
+
 /**
  * Initialize jsPsych
  */
 const jsPsych = initJsPsych({
-  on_finish: () => {
-    jsPsych.data.get().localSave("csv", `rdk_task_${Date.now()}.csv`);
+  on_data_update: () => {
+    // Back up all data to localStorage after every trial
+    try {
+      localStorage.setItem(sessionId, jsPsych.data.get().json());
+    } catch (e) {
+      console.error("Unable to back store data to localStorage:", e);
+    }
   },
   extensions: [
     {
@@ -463,6 +472,10 @@ timeline.push({
   button_label_next: "Finish",
   show_clickable_nav: false,
   key_forward: keyLayout.right,
+  on_start: () => {
+    // Save data on the end screen
+    jsPsych.data.get().localSave("csv", `${sessionId}.csv`);
+  },
 });
 
 jsPsych.run(timeline);
