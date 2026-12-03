@@ -96,6 +96,10 @@ export class Dot {
    * `dotVelocity / SUB_STEPS` pixels, so the dot moves `dotVelocity` pixels per
    * frame. Edge checks and noise dot direction changes are applied on each
    * sub-step.
+   *
+   * Motion is counted in frames, not time, so it is only consistent on a
+   * 60 Hz display. Other refresh rates change the dot speed and the rate of
+   * noise dot direction changes in proportion, and require adjustment.
    * @param {number} frameCount Two.js frame count
    */
   step(frameCount: number): void {

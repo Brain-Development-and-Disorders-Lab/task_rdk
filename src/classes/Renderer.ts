@@ -64,6 +64,8 @@ export class Renderer {
   /**
    * Call `step()` on every tracked element that has one. Bound to the Two.js
    * `update` event in the constructor, so it runs once per animation frame.
+   * Motion therefore depends on the display refresh rate and is only
+   * consistent at 60 Hz.
    * @param {number} frameCount Two.js frame count
    */
   step(frameCount: number): void {

@@ -130,4 +130,4 @@ The trial counts can be changed with Gorilla manipulations. See "Configuration" 
 ## Notes
 
 - `trialTotalTime` is longer than the sum of the fixed durations and the `*TotalTime` values, because of timer and rendering delays between stimuli. In testing the difference was between about 30 and 75 ms per trial, and it varies by machine.
-- Dots move 4 pixels per frame (`dotVelocity` of `4`). Speed in degrees per second depends on the display and its refresh rate.
+- Dots move 4 pixels per frame (`dotVelocity` of `4`), which is 240 pixels per second on a 60 Hz display. Motion is only consistent on 60 Hz displays. Other refresh rates change the speed in proportion and require adjustment. Speed in degrees per second also depends on the display's pixel size and the viewing distance.

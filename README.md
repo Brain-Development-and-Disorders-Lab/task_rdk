@@ -70,6 +70,8 @@ To execute the code styling utility on all source code, run `yarn style`. To cle
 
 Run `yarn build` (desktop) or `yarn build:spectrometer` to generate a bundled output in the `dist` subdirectory that includes all stimuli, source code, and an `index.html` file. The bundle is built in webpack's development mode, so it is not minified and includes inline source maps. The Data Preservation section below relies on this.
 
+**Display refresh rate:** dot motion is advanced once per display frame, so it is only consistent on a 60 Hz display. At 60 Hz, dots move 240 pixels per second. On a display with a different refresh rate, such as a 120 Hz MacBook display, dots move faster or slower in proportion, noise dots change direction more or less often, and `dotVelocity` or the motion code must be adjusted. Check the refresh rate of every display used for testing.
+
 To deliver this task offline, open `index.html` in a browser of choice. To deliver this task online, upload the `index.bundle.js` output file and the stimuli to a Gorilla project. Additional configuration will be required for the Gorilla project, and further documentation about online delivery can be found with the [`Neurocog.js`](https://github.com/Brain-Development-and-Disorders-Lab/Neurocog.js) package.
 
 To deliver this task offline in a spectrometer, run `yarn build:spectrometer`. This build uses the spectrometer key mapping above, shows controller button icons in place of keyboard keys, asks for a participant ID and requires fullscreen. The task needs four physical buttons and a trigger signal from the scanner, each sent as a key press. If the controllers send different keys, change the `spectrometer` entry in `InputConfigurations` in `src/index.ts`.
