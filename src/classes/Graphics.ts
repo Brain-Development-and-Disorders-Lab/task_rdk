@@ -1,3 +1,7 @@
+/**
+ * @file Drawing of each stimulus component within a trial.
+ * @author Henry Burgess <henry.burgess@wustl.edu>
+ */
 // jsPsych
 import { JsPsych } from "jspsych";
 
@@ -15,7 +19,9 @@ import { IDot } from "../../types";
 import { Manipulations } from "../index";
 
 /**
- * Graphics class used to interface with the plugin and the renderer class
+ * Draws the components of a stimulus, such as the aperture, fixation cross,
+ * dots, response arcs and confidence slider, using a `Renderer`. One instance
+ * is created per trial.
  */
 export class Graphics {
   private jsPsych: JsPsych;
@@ -23,10 +29,9 @@ export class Graphics {
   private renderer: Renderer;
 
   /**
-   * Graphics constructor
-   * @param {JsPsych} jsPsych Experiment instance of jsPsych
-   * @param {any} trial jsPsych trial
-   * @param {Renderer} renderer renderer class instance
+   * @param {JsPsych} jsPsych jsPsych instance
+   * @param {any} trial Trial parameters passed to the plugin
+   * @param {Renderer} renderer Renderer for this trial
    */
   constructor(jsPsych: JsPsych, trial: any, renderer: Renderer) {
     this.jsPsych = jsPsych;
@@ -38,7 +43,8 @@ export class Graphics {
   }
 
   /**
-   * Apply color inversion if the `invertColors` manipulation is enabled
+   * Add the `inverted` class to the graphics container when the
+   * `invertColors` manipulation is enabled.
    */
   private applyColorInversion(): void {
     if (Manipulations.invertColors) {
@@ -52,8 +58,8 @@ export class Graphics {
   }
 
   /**
-   * Set the visibility of the mouse cursor
-   * @param {boolean} visible the status of cursor visibility
+   * Show or hide the mouse cursor over the jsPsych content area.
+   * @param {boolean} visible `true` to show the cursor
    */
   cursorVisibility(visible = true): void {
     document.getElementById("jspsych-content").style.cursor = visible
@@ -62,7 +68,8 @@ export class Graphics {
   }
 
   /**
-   * Setup outlines
+   * Draw the aperture. A grey (`#e8e8e8`) circle masks the dot layer so dots
+   * are only visible inside it, and a 5 pixel black circle marks its edge.
    */
   addOutline(): void {
     const viewCircle = this.renderer.createCircle(
@@ -95,7 +102,12 @@ export class Graphics {
   }
 
   /**
-   * Create a fixation cross
+   * Draw the fixation cross. Its size is `ceil(|distance * tan(0.4)|)`, with
+   * the angle in radians.
+   *
+   * When feedback is enabled and a response has been made, the cross is green
+   * for a correct response and red for an incorrect one. Otherwise a black
+   * cross is drawn over a grey circle that hides dots behind it.
    */
   addFixation(): void {
     const fixationDiameter = Math.ceil(
@@ -124,7 +136,8 @@ export class Graphics {
   }
 
   /**
-   * Create the orange clockwise arc
+   * Draw an orange arc spanning π/4 clockwise from the dot direction. Not used
+   * by the current trial structure.
    */
   addClockwiseArc(): void {
     const startAngle = 2 * Math.PI - this.trial.dotDirection;
@@ -134,7 +147,7 @@ export class Graphics {
   }
 
   /**
-   * Create the orange left arc
+   * Draw an orange (`#d78000`) arc on the left half of the aperture.
    */
   addLeftArc(): void {
     const startAngle = Math.PI / 2;
@@ -143,7 +156,8 @@ export class Graphics {
   }
 
   /**
-   * Create the blue counterclockwise arc
+   * Draw a teal arc spanning π/4 counterclockwise from the dot direction. Not
+   * used by the current trial structure.
    */
   addCounterclockwiseArc(): void {
     const reference = 2 * Math.PI - this.trial.dotDirection;
@@ -154,7 +168,7 @@ export class Graphics {
   }
 
   /**
-   * Create the blue right arc
+   * Draw a teal (`#3ea3a3`) arc on the right half of the aperture.
    */
   addRightArc(): void {
     const startAngle = -Math.PI / 2;
@@ -163,35 +177,36 @@ export class Graphics {
   }
 
   /**
-   * Append the left button image to the graphics area
+   * Add the left key image. Not used by the current trial structure.
    */
   addLeftKey(): void {
     this.renderer.addImage("left");
   }
 
   /**
-   * Append the right button image to the graphics area
+   * Add the right key image. Not used by the current trial structure.
    */
   addRightKey(): void {
     this.renderer.addImage("right");
   }
 
   /**
-   * Append the left label to the graphics area
+   * Add the "Left" response label.
    */
   addLeftLabel(): void {
     this.renderer.addLabel("left");
   }
 
   /**
-   * Append the right label to the graphics area
+   * Add the "Right" response label.
    */
   addRightLabel(): void {
     this.renderer.addLabel("right");
   }
 
   /**
-   * Add small rectangle to indicate the position of the reference angle
+   * Draw a short line on the aperture edge at the dot direction. Not used by
+   * the current trial structure.
    */
   addReferenceIndicator(): void {
     const reference = this.trial.dotDirection;
@@ -207,10 +222,15 @@ export class Graphics {
   }
 
   /**
-   * Create the arrays of dots seen in each stimuli
+   * Draw 400 dots on a 20 by 20 grid covering the canvas. Each dot is offset
+   * within its grid cell by a random value `delta` between 0 and 1. If
+   * `delta` is at most `trial.data.coherence` the dot is coherent and moves
+   * in `trial.dotDirection`. Otherwise it is a noise dot with a random
+   * starting direction. Each dot is therefore coherent with probability equal
+   * to the coherence.
    */
   addDots(): void {
-    // Initial parameters.
+    // Parameters shared by coherent dots
     const referenceDotParameters: IDot = {
       type: "reference",
       width: this.renderer.getWidth(),
@@ -231,7 +251,7 @@ export class Graphics {
       direction: this.trial.dotDirection,
     };
 
-    // Setup dots
+    // 20 by 20 grid
     const dotCount = 20 ** 2;
     const dotRowCount = Math.floor(Math.sqrt(dotCount));
 
@@ -246,7 +266,7 @@ export class Graphics {
           (delta * this.renderer.getHeight()) / dotRowCount;
 
         if (delta > this.trial.data.coherence) {
-          // Non-dynamic dot that is just moving in random paths
+          // Noise dot with a random starting direction
           randomDotParameters.direction = 2 * Math.PI * Math.random();
           this.renderer.createDot(new Dot(x, y, randomDotParameters), true);
         } else {
@@ -257,11 +277,16 @@ export class Graphics {
   }
 
   /**
-   * Setup HTML elements for confidence selection element
-   * @param parameters configuration information for confidence selection
+   * Replace the graphics container contents with the confidence screen: the
+   * control hints, a slider from 50 to 100 in steps of 10 starting at 70, and
+   * the "I made a mistake" prompt. The slider thumb is hidden until the
+   * slider is clicked or adjusted with a key.
+   *
+   * Binds `parameters.eventHandler` to `keyup` on the document. On desktop it
+   * is also bound to clicks on the mistake button.
+   * @param {any} parameters Stimulus parameters, including `eventHandler`
    */
   addConfidence(parameters: any): void {
-    // Confidence instructions
     let html = "";
 
     // Controls for confidence slider and submission
@@ -346,7 +371,7 @@ export class Graphics {
     // Add the HTML to the display element
     this.renderer.getDisplayElement().parentNode.innerHTML = html;
 
-    // Try to hide the thumb
+    // Show the slider thumb once the slider is clicked
     document
       .getElementById("confidence-slider")
       .addEventListener("click", () => {
@@ -364,9 +389,7 @@ export class Graphics {
   }
 
   /**
-   * Clear all elements from the renderer
-   * This removes everything including aperture outline and fixation cross
-   * Should only be called at the end of a trial
+   * Remove all shapes and added HTML. Called once at the end of a trial.
    */
   clear(): void {
     this.renderer.clearElements();
@@ -374,9 +397,10 @@ export class Graphics {
   }
 
   /**
-   * Reset the renderer display to the aperture with the fixation cross
-   * This removes all stimuli except the aperture outline and central fixation
-   * to prevent flickering between stimulus transitions
+   * Remove the tracked elements from the scene between stimuli. Shapes that
+   * are not tracked, such as the aperture outline and fixation cross, stay on
+   * screen so the display does not flicker. The tracked element list itself
+   * is not emptied.
    */
   reset(): void {
     // Get all tracked elements

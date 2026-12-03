@@ -1,3 +1,7 @@
+/**
+ * @file Position and motion of a single dot in the kinematogram.
+ * @author Henry Burgess <henry.burgess@wustl.edu>
+ */
 // Core modules
 import { Renderer } from "./Renderer";
 
@@ -6,10 +10,12 @@ import { IDot } from "../../types";
 import { Circle } from "two.js/src/shapes/circle";
 
 /**
- * Dot class used to abstract the positioning of moving dots.
+ * A single moving dot. Coordinates are relative to the aperture center, with
+ * y increasing upward. The dot keeps its own position and moves its Two.js
+ * circle on each `step()`.
  */
 export class Dot {
-  // Cartesian coordinates
+  // Position relative to the aperture center
   private x: number;
   private y: number;
 
@@ -22,15 +28,14 @@ export class Dot {
   private dotRadius: number;
   private direction: any;
 
-  // Dot-specific attributes
+  // Two.js circle and whether a coherent dot has entered the aperture
   private dot: Circle;
   private shown: boolean;
 
   /**
-   * Dot class constructor
-   * @param {number} x the x cartesian coordinate of the dot
-   * @param {number} y the y cartesian coordinate of the dot
-   * @param {IDot} parameters a parameters object containing properties
+   * @param {number} x Starting x position relative to the aperture center
+   * @param {number} y Starting y position relative to the aperture center
+   * @param {IDot} parameters Dot type, canvas size, aperture size, velocity and direction
    */
   constructor(x: number, y: number, parameters: IDot) {
     // Cartesian coordinates
@@ -52,52 +57,62 @@ export class Dot {
   }
 
   /**
-   * Set the corresponding two.js object
-   * @param {any} dot intance of two.js circle
+   * Set the Two.js circle drawn for this dot.
+   * @param {any} dot Two.js circle
    */
   setDot(dot: any): void {
     this.dot = dot;
   }
 
   /**
-   * Get the x position of the dot
-   * @return {number} x position
+   * @return {number} x position relative to the aperture center
    */
   getX(): number {
     return this.x;
   }
 
   /**
-   * Get the y position of the dot
-   * @return {number} y position
+   * @return {number} y position relative to the aperture center
    */
   getY(): number {
     return this.y;
   }
 
   /**
-   * Get the type of dot
-   * @return {string} the dot type
+   * @return {string} `"reference"` for a coherent dot or `"random"` for a noise dot
    */
   getType(): string {
     return this.type;
   }
 
   /**
-   * Generic step method that is called sixty times per second
-   * @param {number} frameCount the number of elapsed frames
+   * Move the dot by one step. Called by each Two.js `update` handler bound in
+   * `Stimulus.run()`, once per handler per animation frame.
+   *
+   * Coherent (`reference`) dots move in a fixed direction. After a coherent
+   * dot has been inside the aperture and then leaves it by more than one dot
+   * diameter, it is moved back by one aperture diameter so it re-enters on
+   * the opposite side.
+   *
+   * Noise (`random`) dots change direction by up to π/8 radians on every
+   * sixth frame. A noise dot outside the aperture is moved to the mirrored
+   * position through the center.
+   *
+   * The Two.js circle is only moved while the new position is inside the
+   * canvas.
+   * @param {number} frameCount Two.js frame count
    */
   step(frameCount: number): void {
     let x = this.x;
     let y = this.y;
 
     if (this.type === "reference") {
-      // Check if the dot is currently visible within the circle.
+      // Mark the dot once it is inside the aperture
       if (Math.sqrt(x ** 2 + y ** 2) < this.viewRadius) {
         this.shown = true;
       }
 
-      // Check if the new coordinates are within region.
+      // Wrap the dot to the opposite side once it has left the aperture
       if (
         !Renderer.visible(x, y, this.viewRadius + this.dotRadius * 2) &&
         this.shown === true
@@ -122,13 +137,13 @@ export class Dot {
       }
     }
 
-    // Modify the dot position.
+    // Move the dot along its direction
     x = x + this.dotVelocity * Math.cos(this.direction);
     y = y + this.dotVelocity * Math.sin(this.direction);
     this.x = x;
     this.y = y;
 
-    // Perform coordinate translate for renderer, only if dot is within the view
+    // Convert to canvas coordinates and move the circle if it is on the canvas
     const coordinates = Renderer.translate(
       this.x,
       this.y,

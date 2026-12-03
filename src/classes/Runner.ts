@@ -1,21 +1,28 @@
+/**
+ * @file Timing of a single stimulus within a trial.
+ * @author Henry Burgess <henry.burgess@wustl.edu>
+ */
 // Core modules
 import { Stimulus } from "./Stimulus";
 
 /**
- * Driver class that operates trials, showing stimuli
+ * Runs a stimulus through four stages using timers: `pre`, `run`, `post` and
+ * `finish`. The durations come from the stimulus `timing` object, in
+ * milliseconds. A `run` duration of `-1` keeps the stimulus on screen until
+ * `Runner.post()` is called by a response handler.
  */
 export class Runner {
   /**
-   * Start the runner
-   * @param {Stimulus} stimulus stimulus to display
+   * Start a stimulus. Same as calling `Runner.pre()`.
+   * @param {Stimulus} stimulus Stimulus to run
    */
   static start(stimulus: Stimulus): void {
     Runner.pre(stimulus);
   }
 
   /**
-   * First stage of the runner
-   * @param {Stimulus} stimulus stimulus to display
+   * Wait for `timing.pre`, then call `Runner.run()`.
+   * @param {Stimulus} stimulus Stimulus to run
    */
   static pre(stimulus: Stimulus): void {
     stimulus.setTimer(
@@ -26,8 +33,10 @@ export class Runner {
   }
 
   /**
-   * Run stage of the runner
-   * @param {Stimulus} stimulus stimulus to display
+   * Bind the stimulus keys and draw it. If `timing.run` is zero or more, call
+   * `Runner.post()` after that many milliseconds. Otherwise wait for a
+   * response handler to call it.
+   * @param {Stimulus} stimulus Stimulus to run
    */
   static run(stimulus: Stimulus): void {
     stimulus.createKeybindings();
@@ -43,8 +52,9 @@ export class Runner {
   }
 
   /**
-   * Post stage of the runner
-   * @param {Stimulus} stimulus stimulus to display
+   * Remove the stimulus keys, wait for `timing.post`, then call
+   * `Runner.finish()`.
+   * @param {Stimulus} stimulus Stimulus to run
    */
   static post(stimulus: Stimulus): void {
     stimulus.removeKeybindings();
@@ -57,8 +67,9 @@ export class Runner {
   }
 
   /**
-   * Final stage of the runner
-   * @param {Stimulus} stimulus stimulus to display
+   * Remove the stimulus graphics and call its post-trial handler, which
+   * starts the next stimulus or ends the trial.
+   * @param {Stimulus} stimulus Stimulus to run
    */
   static finish(stimulus: Stimulus): void {
     stimulus.getParameters().graphics.reset();

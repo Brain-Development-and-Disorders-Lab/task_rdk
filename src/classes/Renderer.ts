@@ -1,3 +1,7 @@
+/**
+ * @file Drawing layer between the task and the Two.js library.
+ * @author Henry Burgess <henry.burgess@wustl.edu>
+ */
 // Core modules
 import { Dot } from "./Dot";
 
@@ -15,8 +19,14 @@ import { IRenderer } from "../../types";
 import { Manipulations } from "../index";
 
 /**
- * Renderer abstraction that interfaces directly with the
- * Two.js graphics library
+ * Draws shapes and HTML elements for a trial. Shape positions are given
+ * relative to the canvas center with y increasing upward, and are converted
+ * to canvas coordinates with `Renderer.translate()`.
+ *
+ * Shapes created with `update` set to `true` are added to a list of tracked
+ * elements. Tracked elements are stepped on each frame if they have a
+ * `step()` method, and are removed from the scene between stimuli by
+ * `Graphics.reset()`.
  */
 export class Renderer {
   public jsPsych: JsPsych;
@@ -31,9 +41,9 @@ export class Renderer {
   private elements: any[];
 
   /**
-   * Default constructor for Renderer
-   * @param {Two} two Two.js instance
-   * @param {IRenderer} parameters configuration information
+   * @param {JsPsych} jsPsych jsPsych instance
+   * @param {Two} two Two.js instance to draw into
+   * @param {IRenderer} parameters Canvas size, aperture size, dot size and target element
    */
   constructor(jsPsych: JsPsych, two: Two, parameters: IRenderer) {
     this.jsPsych = jsPsych;
@@ -49,9 +59,10 @@ export class Renderer {
   }
 
   /**
-   * Check if color inversion is enabled and return appropriate colors
-   * @param {string} defaultColor the default color to use
-   * @return {string} the color to use (inverted if enabled)
+   * Swap `"black"` and `"white"` when the `invertColors` manipulation is
+   * enabled. Other colors are returned unchanged.
+   * @param {string} defaultColor Color to use when inversion is off
+   * @return {string} Color to draw with
    */
   static getInvertedColor(defaultColor: string): string {
     if (!Manipulations.invertColors) {
@@ -70,14 +81,14 @@ export class Renderer {
   }
 
   /**
-   * Create a circle
-   * @param {number} x x-coordinate of the circle center
-   * @param {number} y y-coordinate of the circle center
-   * @param {number} r radius of the circle
-   * @param {boolean} update toggles updating the object via a step() method
-   * @param {string} fill the colour of the fill
-   * @param {string} stroke the colour of the stroke
-   * @return {Circle} a Two.js circle object
+   * Draw a circle.
+   * @param {number} x x position of the center
+   * @param {number} y y position of the center
+   * @param {number} r Radius in pixels
+   * @param {boolean} update Add the circle to the tracked elements
+   * @param {string} fill Fill color
+   * @param {string} stroke Stroke color
+   * @return {Circle} Two.js circle
    */
   createCircle(
     x: number,
@@ -96,14 +107,16 @@ export class Renderer {
   }
 
   /**
-   * Create a rectangle
-   * @param {number} x x-coordinate of the rectangle
-   * @param {number} y y-coorindate of the rectangle
-   * @param {number} w width of the rectangle
-   * @param {number} h height of the rectangle
-   * @param {boolean} update toggles updating the object via a step() method
-   * @param {string} fill the colour of the rectangle
-   * @return {Rectangle} a Two.js rectangle object
+   * Draw a rectangle. The position is converted using the rectangle's own
+   * width and height, not the canvas size, so it is only centered correctly
+   * when `w` and `h` equal the canvas size. It is only called that way.
+   * @param {number} x x position of the center
+   * @param {number} y y position of the center
+   * @param {number} w Width in pixels
+   * @param {number} h Height in pixels
+   * @param {boolean} update Add the rectangle to the tracked elements
+   * @param {string} fill Fill color
+   * @return {Rectangle} Two.js rectangle
    */
   createRectangle(
     x: number,
@@ -126,13 +139,14 @@ export class Renderer {
   }
 
   /**
-   * Creates the fixation cross in Two.js
-   * @param {number} x x-coordinate of the fixation cross
-   * @param {number} y y-coordinate of the fixation cros
-   * @param {float} d the width of the fixation cross
-   * @param {boolean} update toggles updating the object via a step() method
-   * @param {string} fill the colour of the fixation cross
-   * @return {Array} array containing two Two.Rectangle objects
+   * Draw a fixation cross from two rectangles, each `d` long and `d / 4`
+   * thick, with no stroke.
+   * @param {number} x x position of the center
+   * @param {number} y y position of the center
+   * @param {number} d Length of each bar in pixels
+   * @param {boolean} update Add both rectangles to the tracked elements
+   * @param {string} fill Fill color
+   * @return {Array} Horizontal and vertical Two.js rectangles
    */
   createFixation(x, y, d, update, fill = "black"): any[] {
     const coordinates = Renderer.translate(x, y, this.width, this.height);
@@ -160,11 +174,12 @@ export class Renderer {
   }
 
   /**
-   * Add dot to the render layer
-   * @param {Dot} dot instance of Dot
-   * @param {boolean} update toggles updating the object via a step() method
-   * @param {string} fill the colour of the Dot
-   * @return {Circle} Two.Circle instance
+   * Draw a dot in the render layer, which is masked to the aperture. The
+   * circle is stored on the `Dot` so it can move it.
+   * @param {Dot} dot Dot to draw
+   * @param {boolean} update Add the dot to the tracked elements so it is stepped each frame
+   * @param {string} fill Fill color
+   * @return {Circle} Two.js circle
    */
   createDot(dot: Dot, update: boolean, fill = "black"): Circle {
     const coordinates = Renderer.translate(
@@ -186,11 +201,13 @@ export class Renderer {
   }
 
   /**
-   * Create an arc
-   * @param {number} startAngle the starting angle of the arc
-   * @param {number} endAngle the ending angle of the arc
-   * @param {string} fill the colour of the arc
-   * @return {ArcSegment} arc object
+   * Draw an arc on the aperture edge with a 10 pixel stroke. Angles are in
+   * radians in canvas coordinates, where y increases downward. The arc is
+   * always added to the tracked elements.
+   * @param {number} startAngle Start angle in radians
+   * @param {number} endAngle End angle in radians
+   * @param {string} fill Stroke color
+   * @return {ArcSegment} Two.js arc segment
    */
   createArc(startAngle: number, endAngle: number, fill = "red"): ArcSegment {
     const coordinates = Renderer.translate(0, 0, this.width, this.height);
@@ -210,8 +227,10 @@ export class Renderer {
   }
 
   /**
-   * Add an image onto the target
-   * @param {string} imageType the type of image to add
+   * Add a key image to the left or right of the graphics container. Uses
+   * `F.png` and `J.png` on desktop, and `2.png` and `3.png` otherwise. Not
+   * used by the current trial structure, which uses `addLabel()` instead.
+   * @param {string} imageType `"left"` or `"right"`
    */
   addImage(imageType: string): void {
     if (imageType === "left") {
@@ -248,14 +267,20 @@ export class Renderer {
       rightImage.style.position = "absolute";
       rightImage.style.paddingLeft = "70%";
 
-      // Prepend the right image container to the graphics container
+      // Append the right image to the graphics container
       graphicsCanvasDiv.append(rightImage);
     } else {
-      // Warning unknown
+      // Unknown type
       console.warn(`Unknown image type: '${imageType}'`);
     }
   }
 
+  /**
+   * Create a bordered box containing a text label.
+   * @param {string} buttonText Label text
+   * @param {string} offset Unused
+   * @return {HTMLDivElement} The box element
+   */
   addButton(buttonText: string, offset = "none"): HTMLDivElement {
     // Create container
     const buttonContainer = document.createElement("div");
@@ -280,8 +305,10 @@ export class Renderer {
   }
 
   /**
-   * Add a label onto the target
-   * @param {string} labelType the type of label to add
+   * Add a "Left" or "Right" response label to the graphics container, with
+   * the key or controller button that selects it. Desktop shows F and J.
+   * Spectrometer shows controller buttons 1 and 4.
+   * @param {string} labelType `"left"` or `"right"`
    */
   addLabel(labelType: string): void {
     if (labelType === "left") {
@@ -347,19 +374,18 @@ export class Renderer {
       // Append the right label container to the graphics container
       graphicsCanvasDiv.append(rightContainer);
     } else {
-      // Warning unknown
+      // Unknown type
       console.warn(`Unknown label type: '${labelType}'`);
     }
   }
 
   /**
-   * Generate and and return a HTML string depicting the controller layout with the
-   * specified button index highlighted.
-   * @param buttonIndex index of the controller button (1-4)
-   * @return {string} the HTML string for the controller button representation
+   * Create an SVG of a four-button controller with one button filled red.
+   * @param {number} buttonIndex Button to highlight, from 1 to 4. Values outside that range are clamped.
+   * @return {string} SVG markup
    */
   static getEmbeddedControllerButton(buttonIndex: number): string {
-    // Validate button index (1-4)
+    // Clamp the index to 1-4
     const validIndex = Math.max(1, Math.min(4, buttonIndex));
 
     // Create SVG with 4 circles representing the controller buttons
@@ -387,10 +413,9 @@ export class Renderer {
   }
 
   /**
-   * Generate and return a HTML string depicting a keyboard key with the
-   * specified key text in the middle.
-   * @param key the key text to display (e.g., "D", "F", "J", "K")
-   * @return {string} the HTML string for the keyboard key representation
+   * Create an SVG of a keyboard key with a letter in the middle.
+   * @param {string} key Text to show on the key, such as `"F"`
+   * @return {string} SVG markup
    */
   static getEmbeddedKeyboardButton(key: string): string {
     // Create SVG with a rounded square containing the key text
@@ -411,14 +436,14 @@ export class Renderer {
   }
 
   /**
-   * Create a line
-   * @param {number} x1 starting x-coordinate
-   * @param {number} y1 starting y-coordinate
-   * @param {number} x2 ending x-coordinate
-   * @param {number} y2 ending y-coordinate
-   * @param {number} width width of the line
-   * @param {string} fill the colour of the line
-   * @return {Two.Line} line object
+   * Draw a line. The line is not added to the tracked elements.
+   * @param {number} x1 x position of the start
+   * @param {number} y1 y position of the start
+   * @param {number} x2 x position of the end
+   * @param {number} y2 y position of the end
+   * @param {number} width Line width in pixels
+   * @param {string} fill Stroke color
+   * @return {any} Two.js line
    */
   createLine(
     x1: number,
@@ -448,23 +473,23 @@ export class Renderer {
   }
 
   /**
-   * Adds an element to the list of renderered element
-   * @param {any} element add an element
+   * Add an element to the tracked elements.
+   * @param {any} element Two.js shape or `Dot`
    */
   addElement(element: any): void {
     this.elements.push(element);
   }
 
   /**
-   * Retrieves the list of renderable elements
-   * @return {any[]} the array of elements
+   * @return {any[]} Tracked elements
    */
   getElements(): any[] {
     return this.elements;
   }
 
   /**
-   * Clear the list of renderable elements
+   * Remove the tracked elements from the scene, empty the list and clear the
+   * Two.js scene.
    */
   clearElements(): void {
     for (let e = 0; e < this.elements.length; e++) {
@@ -476,8 +501,9 @@ export class Renderer {
   }
 
   /**
-   * Clear all HTML elements from the display
-   * This removes HTML elements like confidence sliders, labels, etc.
+   * Remove every child of the graphics container except the first, which
+   * holds the Two.js canvas. This removes labels and other HTML added during
+   * the trial.
    */
   clearHTMLElements(): void {
     const graphicsContainer = document.getElementsByClassName("graphics-container")[0];
@@ -486,7 +512,7 @@ export class Renderer {
       const children = Array.from(graphicsContainer.children);
       for (let i = 0; i < children.length; i++) {
         const child = children[i];
-        // Keep the Two.js canvas div (it should be the first child)
+        // Keep the first child, which holds the Two.js canvas
         if (i > 0) {
           graphicsContainer.removeChild(child);
         }
@@ -495,55 +521,48 @@ export class Renderer {
   }
 
   /**
-   * Get the width of the view
-   * @return {number} the width of the view
+   * @return {number} Canvas width in pixels
    */
   getWidth(): number {
     return this.width;
   }
 
   /**
-   * Get the height of the view
-   * @return {number} the height of the view
+   * @return {number} Canvas height in pixels
    */
   getHeight(): number {
     return this.height;
   }
 
   /**
-   * Get the distance from the screen
-   * @return {number} the distance from the screen
+   * @return {number} Scaled viewing distance used to derive the stimulus sizes
    */
   getDistanceFromScreen(): number {
     return this.distanceFromScreen;
   }
 
   /**
-   * Get the view radius
-   * @return {number} the radius of the view
+   * @return {number} Aperture radius in pixels
    */
   getViewRadius(): number {
     return this.viewRadius;
   }
 
   /**
-   * Get the dot radius
-   * @return {number} the dot radius
+   * @return {number} Dot radius in pixels
    */
   getDotRadius(): number {
     return this.dotRadius;
   }
 
   /**
-   * Get the display element
-   * @return {any} HTML element
+   * @return {any} Element the Two.js canvas is appended to
    */
   getDisplayElement(): any {
     return this.displayElement;
   }
 
   /**
-   * Get the Two.js target instance
    * @return {any} Two.js instance
    */
   getTarget(): any {
@@ -551,29 +570,28 @@ export class Renderer {
   }
 
   /**
-   * Get the renderable layer
-   * @return {any}
+   * @return {any} Two.js group that holds the dots, masked to the aperture
    */
   getRenderLayer(): any {
     return this.renderLayer;
   }
 
   /**
-   * Set the render layer
-   * @param {any} layer the new layer
+   * @param {any} layer Two.js group that holds the dots
    */
   setRenderLayer(layer: any): void {
     this.renderLayer = layer;
   }
 
   /**
-   * Takes coordinates of form x [-150, 150], y [-150, 150] and
-   * translates them to x [0, 300], y [0, 300]
-   * @param {number} x original x-coordinate
-   * @param {number} y original y-coordinate
-   * @param {number} width width of the view
-   * @param {number} height height of the view
-   * @return {number[]} translated x and y coordinates
+   * Convert a position relative to the center, with y increasing upward, to
+   * canvas coordinates with the origin at the top left and y increasing
+   * downward. For a 300 by 300 canvas, (-150, 150) becomes (0, 0).
+   * @param {number} x x position relative to the center
+   * @param {number} y y position relative to the center
+   * @param {number} width Canvas width
+   * @param {number} height Canvas height
+   * @return {number[]} Canvas x and y
    */
   static translate(
     x: number,
@@ -587,11 +605,11 @@ export class Renderer {
   }
 
   /**
-   * Determine if a set of coordinates is visible in the view
-   * @param {number} x the x-coordinate of the object
-   * @param {number} y the y-coordinate of the object
-   * @param {number} radius the radius of the view
-   * @return {boolean}
+   * Check whether a position relative to the center is inside a circle.
+   * @param {number} x x position relative to the center
+   * @param {number} y y position relative to the center
+   * @param {number} radius Circle radius
+   * @return {boolean} `true` if the distance from the center is less than `radius`
    */
   static visible(x: number, y: number, radius: number): boolean {
     const distance = Math.sqrt(x ** 2 + y ** 2);
@@ -599,12 +617,12 @@ export class Renderer {
   }
 
   /**
-   * Determine if a set of coodinates is inside the view
-   * @param {number} x the x-coordinate of the object
-   * @param {number} y the y-coordinate of the object
-   * @param {number} w the width of the view
-   * @param {number} h the height of the view
-   * @return {boolean}
+   * Check whether canvas coordinates are inside the canvas.
+   * @param {number} x Canvas x
+   * @param {number} y Canvas y
+   * @param {number} w Canvas width
+   * @param {number} h Canvas height
+   * @return {boolean} `true` if the point is within the canvas bounds
    */
   static renderable(x: number, y: number, w: number, h: number): boolean {
     return x >= 0 && x <= w && y >= 0 && y <= h;

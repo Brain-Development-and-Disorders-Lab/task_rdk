@@ -1,7 +1,7 @@
 /**
- * @summary jsPsych plugin file for Bang et al. RDK task.
- *
- * @link   https://github.com/Brain-Development-and-Disorders-Lab/task_rdk/blob/main/src/plugin.ts
+ * @file jsPsych plugin for a single trial of the RDK task, adapted from
+ * Bang et al.
+ * @see https://github.com/Brain-Development-and-Disorders-Lab/task_rdk/blob/main/src/plugin.ts
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
@@ -25,42 +25,57 @@ import { IRenderer } from "../types";
 import Two from "two.js";
 import { JsPsych, JsPsychPlugin, ParameterType, TrialType } from "jspsych";
 
+/**
+ * Plugin information. The trial type is recorded in the data as `dot-game`.
+ *
+ * Trials in `src/index.ts` also pass `dotDirection` and `dotVelocity`. These
+ * are not declared here but are passed through to the plugin unchanged.
+ */
 const info = {
   name: "dot-game",
   parameters: {
+    /** Phase name: `tutorial`, `practice`, `calibration-constant`, `calibration` or `main`. */
     name: {
       type: ParameterType.STRING,
       default: undefined,
     },
+    /** Scaled viewing distance. Aperture, dot and fixation sizes are derived from it. */
     distance: {
       type: ParameterType.FLOAT,
       default: undefined,
     },
+    /** Key mapping for the delivery target. See `InputConfigurations` in `src/index.ts`. */
     keyLayout: {
       type: ParameterType.COMPLEX,
       default: undefined,
     },
+    /** Trial data. The plugin adds to and updates this object during the trial. */
     data: {
       type: ParameterType.COMPLEX,
       default: undefined,
     },
+    /** Color the fixation cross green or red after the response. */
     showFeedback: {
       type: ParameterType.BOOL,
       default: false,
     },
+    /** Proportion of coherent dots, from 0 to 1. Calibration and main trials set it from previous data. */
     coherence: {
       type: ParameterType.FLOAT,
       default: undefined,
     },
+    /** Low and high coherence pair used in main trials. Set by the plugin. */
     coherences: {
       type: ParameterType.COMPLEX,
       default: undefined,
       readonly: false,
     },
+    /** Duration of the dot motion in milliseconds. */
     stimulusDuration: {
       type: ParameterType.INT,
       default: undefined,
     },
+    /** Show the confidence slider after the response. */
     checkConfidence: {
       type: ParameterType.BOOL,
       default: false,
@@ -70,24 +85,44 @@ const info = {
 
 type Info = typeof info;
 
+/**
+ * Runs one random dot motion trial. Each trial shows these stimuli in order:
+ *
+ * 1. `initial`: fixation cross for 1000 ms.
+ * 2. `motion`: moving dots for `stimulusDuration` ms.
+ * 3. `reference`: left and right response options until a response.
+ * 4. `decision`: fixation cross for 250 ms, or 1250 ms with feedback.
+ * 5. `confidence`: confidence slider until a response, if `checkConfidence` is set.
+ *
+ * Responses and timings are written to `trial.data`. See the data dictionary
+ * in the `analysis` directory for each field.
+ */
 class DotGamePlugin implements JsPsychPlugin<Info> {
   static info = info;
 
+  /**
+   * @param {JsPsych} jsPsych jsPsych instance
+   */
   constructor(private jsPsych: JsPsych) {}
 
+  /**
+   * Run the trial.
+   * @param {HTMLElement} display_element jsPsych display element
+   * @param {TrialType<Info>} trial Trial parameters
+   */
   trial(display_element: HTMLElement, trial: TrialType<Info>) {
-    // Setup variables.
     const distanceFromScreen = trial.distance;
 
-    // Setup distance-related variables.
+    // Stimulus sizes in pixels. Math.tan takes radians, so these use
+    // tan(8 rad) and tan(0.12 rad).
     let viewRadius = Math.ceil(Math.abs(distanceFromScreen * Math.tan(8)));
     let dotRadius = Math.ceil(Math.abs(distanceFromScreen * Math.tan(0.12)));
 
-    // Setup Two.js.
+    // Canvas size, with a 5 pixel margin around the aperture
     let width = viewRadius * 2 + 10;
     let height = viewRadius * 2 + 10;
 
-    // Apply scaling
+    // Apply scaling() if the canvas is taller than the window
     if (height > window.innerHeight * 1.0) {
       height *= scaling();
       width *= scaling();
@@ -97,14 +132,13 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
 
     const keyLayout = trial.keyLayout;
 
-    // Instantiate new <div> container for graphics elements
+    // Container for the canvas and any HTML added during the trial
     const containerDiv = document.createElement("div");
     containerDiv.className = "graphics-container";
     display_element.appendChild(containerDiv);
     const childDiv = document.createElement("div");
     containerDiv.appendChild(childDiv);
 
-    // Setup the renderer parameters.
     const rendererParameters: IRenderer = {
       distanceFromScreen: distanceFromScreen,
       viewRadius: viewRadius,
@@ -120,16 +154,15 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       height: rendererParameters.height,
     };
 
-    // Instantiate Two.js with parameters and place in DOM
+    // Create the WebGL canvas
     const two = new Two(twoParameters).appendTo(childDiv);
 
     let renderer = new Renderer(this.jsPsych, two, rendererParameters);
     let graphics = new Graphics(this.jsPsych, trial, renderer);
 
-    // Setup data-related variables.
     let selection = "";
 
-    // Compute the trial number
+    // Number of earlier `dot-game` trials, across all phases
     trial.data.trialNumber = 0;
     const previousTrialCollection = this.jsPsych.data.get().values();
     previousTrialCollection.forEach((storedTrial) => {
@@ -138,7 +171,7 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       }
     });
 
-    // Compute the trial score
+    // Carry over the running score from the previous main trial
     if (trial.name === "main") {
       trial.data.score = 0;
       previousTrialCollection.forEach((storedTrial) => {
@@ -152,14 +185,11 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
     }
 
     /**
-     * Iterates through each of the stimuli by popping a stimulus from the
-     * front of the stimuli list. Activates that stimulus using the Runner
-     * class. Calls `endTrial()` if all stimuli have been displayed for the
-     * trial.
+     * Start the next stimulus in the list, recording timestamps and setting
+     * cursor visibility for it. Ends the trial when the list is empty.
      */
     const nextStimulus = () => {
       if (stimuli.length === 0) {
-        // End the trial if there are no more stimuli to display
         trial.data.trialEndTime = performance.now();
         trial.data.trialTotalTime =
           trial.data.trialEndTime - trial.data.trialStartTime;
@@ -168,18 +198,14 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
         return;
       }
 
-      // Clear display before retrieving the next stimuli to display.
       currentStimulus = stimuli.shift();
 
-      // Configure stimulus-specific parameters
       if (currentStimulus.getParameters().name === "reference") {
-        // Reference stimulus
         trial.data.referenceStartTime = performance.now();
 
         // Hide the mouse cursor
         graphics.cursorVisibility(false);
       } else if (currentStimulus.getParameters().name === "confidence") {
-        // Start a timer if a confidence stimuli is run.
         trial.data.confidenceStartTime = performance.now();
 
         // Show the mouse cursor
@@ -194,8 +220,7 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
         // Hide the mouse cursor
         graphics.cursorVisibility(false);
       } else if (currentStimulus.getParameters().name === "decision") {
-        // Increase the run time of fixation cross to 1250ms if feedback
-        // is to be shown
+        // Show feedback for 1250 ms instead of 250 ms
         if (trial.showFeedback === true) {
           currentStimulus.getParameters().timing.run = 1250;
         }
@@ -209,11 +234,24 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
     };
 
     /**
-     * An event handler for decision made during a trial
-     * @param {KeyboardEvent} event the particular event or keypress
+     * Handle a key press during the `reference` or `confidence` stimulus.
+     * Keys that are not bound for the current stimulus are ignored with a
+     * warning.
+     *
+     * On `reference`, records the left or right choice, whether it was
+     * correct and the response time, then moves on.
+     *
+     * On `confidence`, the left and right keys move the slider and reveal its
+     * thumb. The submit key records the slider value once the thumb is
+     * visible. The alt key records the slider value and sets
+     * `confidenceMistake` to `true`.
+     *
+     * The handler is also bound to clicks on the desktop mistake button, but
+     * a click has no `key` value, so it is treated as an unbound key and
+     * ignored.
+     * @param {KeyboardEvent} event Key event
      */
     const decisionHandler = (event: KeyboardEvent) => {
-      // Record the keycode to process the event
       const keycode = event.key;
 
       if (
@@ -221,14 +259,12 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
           keycode
         )
       ) {
-        // Handle the decision if a valid key has been pressed for this stage
         if (currentStimulus.getParameters().name === "confidence") {
-          // Handle 'confidence' stimuli
           const slider = document.getElementById(
             "confidence-slider"
           ) as HTMLInputElement;
           if (slider) {
-            // Show the thumb if it is currently hidden when adjusting confidence
+            // Reveal the thumb on the first slider adjustment
             if (
               slider.className === "confidence-slider-hidden" &&
               (keycode === keyLayout.left || keycode === keyLayout.right)
@@ -236,69 +272,58 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
               slider.className = "confidence-slider";
             }
 
-            // Handle incrementing and decrementing slider
             if (keycode === keyLayout.left) {
               slider.stepDown(1);
             } else if (keycode === keyLayout.right) {
               slider.stepUp(1);
             }
 
-            // Ensure we handle a mistake notification
+            // Mistake reported
             if (keycode === keyLayout.alt || event.type === "click") {
-              // Store mistake boolean
               trial.data.confidenceMistake = true;
-
-              // Calculate and store confidence data
               trial.data.confidenceEndTime = performance.now();
               trial.data.confidenceTotalTime =
                 trial.data.confidenceEndTime - trial.data.confidenceStartTime;
               trial.data.confidenceSelection = slider.value;
 
-              // Continue to the next Stimulus
               console.warn("Mistake stored in trial data");
               Runner.post(currentStimulus);
             }
 
-            // Finally, we ignore any submissions if the slider is hidden, only submit if slider is visible
+            // Submit only once the thumb is visible
             if (
               keycode === keyLayout.submit &&
               slider.className === "confidence-slider"
             ) {
-              // Calculate and store confidence data
               trial.data.confidenceEndTime = performance.now();
               trial.data.confidenceTotalTime =
                 trial.data.confidenceEndTime - trial.data.confidenceStartTime;
               trial.data.confidenceSelection = slider.value;
 
-              // Continue to the next Stimulus
               Runner.post(currentStimulus);
             }
           } else {
             console.warn("Did not get reference to slider element");
           }
         } else if (currentStimulus.getParameters().name === "reference") {
-          // Handle 'reference' stimuli
           selection =
             currentStimulus.getParameters().keybindings[keycode].choice;
           currentStimulus.removeKeybindings();
 
-          // Calculate and store reference data
           trial.data.referenceEndTime = performance.now();
           trial.data.referenceTotalTime =
             trial.data.referenceEndTime - trial.data.referenceStartTime;
 
-          // Normalize selection data
+          // 1 for left, 2 for right
           trial.data.referenceSelection = selection === "left" ? 1 : 2;
 
-          // Normalize correct data
+          // 1 if the choice matches the coherent motion direction
           trial.data.correct = selection === trial.data.deviation ? 1 : 0;
 
-          // Increment score if correct
           if (trial.data.correct === 1 && trial.name === "main") {
             trial.data.score++;
           }
 
-          // Continue to the next Stimulus
           Runner.post(currentStimulus);
         }
       } else {
@@ -311,35 +336,34 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
     };
 
     /**
-     * Adjusts coherence level based on calibration data
+     * Set the coherence of a calibration trial from the previous two trials,
+     * in steps of 0.01:
+     *
+     * - Decrease if both were correct at the same coherence.
+     * - Increase if the most recent was incorrect.
+     * - Otherwise keep the most recent coherence.
+     *
+     * The coherence has no lower or upper bound.
      */
     const adjustCalibrationCoherence = () => {
-      // Get the previous data from trials
+      // [second most recent, most recent]
       const previousTrialData = this.jsPsych.data.get().last(2).values();
 
-      // Determine how many trials have elapsed
       if (previousTrialData[0] !== undefined) {
-        // One trial must have elapsed, retrieve the most recent coherence
         trial.data.coherence = previousTrialData[1].coherence;
 
-        // Check previous two calibration trials
         if (
           previousTrialData[0].correct === 1 &&
           previousTrialData[1].correct === 1
         ) {
-          // If both of the two previous trials are correct, check if the
-          // coherence value was adjusted
           if (
             previousTrialData[0].coherence === previousTrialData[1].coherence
           ) {
-            // If the coherence value hasn't been adjusted, decrease it.
             trial.data.coherence = parseFloat(
               (previousTrialData[1].coherence - 0.01).toFixed(3)
             );
           }
         } else if (previousTrialData[1].correct === 0) {
-          // Else increase coherence value if the previous trial was
-          // incorrect
           trial.data.coherence = parseFloat(
             (previousTrialData[1].coherence + 0.01).toFixed(3)
           );
@@ -348,22 +372,25 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
     };
 
     /**
-     * End the trial
+     * Remove the graphics and finish the jsPsych trial.
      */
     const endTrial = () => {
-      // Clean up renderer and graphics
       graphics.clear();
       renderer = null;
       graphics = null;
       Two.Instances.pop();
       display_element.innerHTML = "";
 
-      // Finalise the trial
       this.jsPsych.finishTrial();
     };
 
+    // Set the coherence for calibration and main trials from earlier data.
+    // previousData is [second most recent row, most recent row].
     const previousData = this.jsPsych.data.get().last(2).values();
     if (trial.name === "calibration") {
+      // Only adjust once the previous two trials were both `calibration`,
+      // so the first two `calibration` trials use the coherence set in the
+      // timeline
       if (
         previousData[0].name === "calibration" &&
         previousData[1].name === "calibration"
@@ -371,35 +398,33 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
         adjustCalibrationCoherence();
       }
     } else if (trial.name === "main") {
-      // Check if this is the first main trial
       const previousTrial = previousData[0];
 
-      // Calculate the median coherence to use in the coming trials
       if (previousTrial.name !== "main" && trial.data.number === 0) {
-        // If this is the first, compute the median of the last 20 trials
+        // First main trial: take the median coherence of the last 21 rows
+        // of data. These are calibration trials if there are at least 21.
         let kMedian = this.jsPsych.data
           .get()
           .last(21)
           .select("coherence")
           .median();
 
-        // Adjust coherence to constrain it within [0.12, 0.50]
+        // Clamp to [0.12, 0.5]
         if (kMedian > 0.5) {
           kMedian = 0.5;
         } else if (kMedian < 0.12) {
           kMedian = 0.12;
         }
 
-        // Generate the list of coherences
+        // Low and high coherence
         trial.data.coherences = [kMedian * 0.5, kMedian * 2.0];
       } else {
-        // Else re-use the coherence from previous main calibration
-        // trials
+        // Later main trials reuse the pair from the previous trial
         trial.data.coherences = previousData[1].coherences;
         trial.coherences = previousData[1].coherences;
       }
 
-      // Pick either high or low coherence
+      // Pick low or high with equal probability
       trial.data.coherence =
         trial.data.coherences[
           Math.floor(Math.random() * trial.data.coherences.length)
@@ -407,8 +432,10 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       trial.coherence = trial.data.coherence;
     }
 
-    // Setup the properties of each stimulus used in the trial.
-    // Initial display of the fixation cross.
+    // Stimulus definitions. Timing values are in milliseconds and a `run` of
+    // -1 waits for a response.
+
+    // Fixation cross before the dots
     const initial = {
       name: "initial",
       components: ["outline", "fixation"],
@@ -429,7 +456,7 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       postTrialHandler: nextStimulus,
     };
 
-    // Display of the dots in motion.
+    // Moving dots
     const motion = {
       name: "motion",
       components: ["outline", "fixation", "dots"],
@@ -450,8 +477,7 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       postTrialHandler: nextStimulus,
     };
 
-    // Display of the reference angle and the coloured arcs for
-    // user selection.
+    // Left and right response options
     const reference = {
       name: "reference",
       components: [
@@ -489,7 +515,7 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       postTrialHandler: nextStimulus,
     };
 
-    // Brief display of the fixation cross.
+    // Fixation cross after the response, colored when feedback is shown
     const decision = {
       name: "decision",
       components: ["outline", "fixation"],
@@ -510,7 +536,7 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       postTrialHandler: nextStimulus,
     };
 
-    // Display of the confidence slider used to rate confidence.
+    // Confidence slider
     const confidence = {
       name: "confidence",
       components: ["confidence"],
@@ -549,7 +575,6 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
       postTrialHandler: nextStimulus,
     };
 
-    // Construct a list of the stimuli.
     const stimuli = [];
     stimuli.push(
       new Stimulus(initial),
@@ -559,8 +584,6 @@ class DotGamePlugin implements JsPsychPlugin<Info> {
     );
 
     if (trial.checkConfidence === true) {
-      // Exception for tutorial trials, confidence should be shown
-      // for all trials
       stimuli.push(new Stimulus(confidence));
     }
 

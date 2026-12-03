@@ -1,37 +1,44 @@
 /**
- * @summary Timeline configuration of RDK task
+ * @file Entry point of the RDK task. Sets up jsPsych, the Neurocog extension
+ * and data saving, then builds and runs the timeline.
  *
- * @Description Constructs the timeline of the task using a variety of
- * plugins.
- *
- * @link   https://github.com/Brain-Development-and-Disorders-Lab/task_rdk/blob/main/src/index.ts
+ * Timeline order:
+ * 1. Participant ID form, if `requireID` is set.
+ * 2. Fullscreen prompt, if `enableFullscreen` is set.
+ * 3. Instruction video, if `showInstructions` is set (desktop only).
+ * 4. Tutorial trials, without feedback or confidence.
+ * 5. Practice trials, with feedback.
+ * 6. Start screen, or a screen that waits for the scanner trigger on the spectrometer.
+ * 7. Calibration trials, with a coherence staircase.
+ * 8. Main trials, at a low or high coherence derived from calibration.
+ * 9. End screen, which downloads the data.
+ * @see https://github.com/Brain-Development-and-Disorders-Lab/task_rdk/blob/main/src/index.ts
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 // Utility libraries
 import _ from "lodash";
 import i18next from "i18next";
 
-// Import jsPsych to ensure it is bundled when compiled
+// jsPsych and plugins
 import { initJsPsych } from "jspsych";
 import InstructionsPlugin from "@jspsych/plugin-instructions";
 import FullscreenPlugin from "@jspsych/plugin-fullscreen";
 import SurveyHtmlFormPlugin from "@jspsych/plugin-survey-html-form";
 
-// Attention check plugin
-// November 26, 2023: Removed for testing new MRI controllers
+// Attention check plugin, removed on November 26, 2023 for testing new MRI controllers
 // import jsPsychAttentionCheck from "jspsych-attention-check";
 
 // Neurocog extension
 import NeurocogExtension from "neurocog";
 
-// Import the plugin before adding it to the timeline
+// RDK trial plugin
 import DotGamePlugin from "./plugin";
 
-// Additional functions and variables
+// Utilities
 import { scaling } from "./functions";
 import { Renderer } from "./classes/Renderer";
 
-// Load translations
+// Participant-facing text
 import * as en_us from "../locales/en-us.json";
 i18next.init({
   lng: "en",
@@ -41,18 +48,19 @@ i18next.init({
   },
 });
 
-// Unique identifier for experiment session
+// Session ID, used as the localStorage key and the data file name
 const sessionId = `rdk_task_${Date.now()}`;
 console.info("Experiment Session:", sessionId);
 
 /**
- * Initialize jsPsych
+ * jsPsych instance. After every trial, all data so far is written to
+ * localStorage under the session ID as CSV. See "Data Preservation" in the
+ * README.
  */
 const jsPsych = initJsPsych({
   on_data_update: () => {
-    // Back up all data to localStorage after every trial
     try {
-      localStorage.setItem(sessionId, jsPsych.data.get().json());
+      localStorage.setItem(sessionId, jsPsych.data.get().csv());
     } catch (e) {
       console.error("Unable to back store data to localStorage:", e);
     }
@@ -71,7 +79,13 @@ const jsPsych = initJsPsych({
   ],
 });
 
-// Input configurations, mapping device inputs to task actions
+/**
+ * Key mappings for each delivery target, as `KeyboardEvent.key` values.
+ * `left` and `right` select a direction, move the confidence slider and page
+ * through instructions. `submit` confirms the confidence rating. `alt`
+ * reports a mistake on the confidence screen. `trigger` is the scanner
+ * signal that starts the main games on the spectrometer.
+ */
 const InputConfigurations = {
   desktop: {
     name: "desktop",
@@ -92,7 +106,20 @@ const InputConfigurations = {
   },
 };
 
-// Experimental parameters, defining the number of trials and other experiment behavior
+/**
+ * Experiment settings. Values read with `getManipulation()` come from the
+ * Gorilla task manipulations when running on Gorilla, and use the default
+ * shown here otherwise.
+ *
+ * - `numTutorialTrials`: tutorial trials (default 4).
+ * - `numPracticeTrials`: practice trials with feedback (default 4).
+ * - `numCalibrationOneTrials`: calibration trials (default 120).
+ * - `numMainTrials`: main trials (default 200).
+ * - `invertColors`: swap black and white and invert the graphics container. Fixed at `false`.
+ * - `requireID`: show the participant ID form. Defaults to `true` for the spectrometer build.
+ * - `enableFullscreen`: show the fullscreen prompt. `true` for the spectrometer build.
+ * - `showInstructions`: show the instruction video on desktop (default `false`).
+ */
 export const Manipulations = {
   numTutorialTrials: jsPsych.extensions.Neurocog.getManipulation(
     "numTutorialTrials",
@@ -110,7 +137,7 @@ export const Manipulations = {
     "numMainTrials",
     200
   ),
-  invertColors: false, // Set to `false` to reduce contrast but not invert for MRI
+  invertColors: false, // Keep the reduced-contrast colors without inverting them
   requireID: jsPsych.extensions.Neurocog.getManipulation("requireID", __TARGET__ === "spectrometer"),
   enableFullscreen: __TARGET__ === "spectrometer",
   showInstructions: jsPsych.extensions.Neurocog.getManipulation(
@@ -119,26 +146,22 @@ export const Manipulations = {
   ),
 };
 
-// Apply color inversion
 if (Manipulations.invertColors) {
   document.body.classList.add("inverted");
 }
 
-/**
- * Create the experiment timeline
- */
 const timeline = [];
 
 const keyLayout = InputConfigurations[__TARGET__];
 
-// Tutorial trial properties
+// Tutorial trials: motion duration range in seconds, and the two coherences
 const tutorialDuration = [1, 5];
 const tutorialCoherence = [0.3, 0.6];
 
-// Practice trial properties
+// Practice trials: the two coherences
 const practiceCoherence = [0.3, 0.6];
 
-// Require the ID input
+// Participant ID form. The response is saved in the `response` column.
 if (_.isEqual(Manipulations.requireID, true)) {
   timeline.push({
     type: SurveyHtmlFormPlugin,
@@ -147,7 +170,7 @@ if (_.isEqual(Manipulations.requireID, true)) {
   });
 }
 
-// Run in fullscreen mode
+// Fullscreen prompt
 if (_.isEqual(Manipulations.enableFullscreen, true)) {
   timeline.push({
     type: FullscreenPlugin,
@@ -157,6 +180,7 @@ if (_.isEqual(Manipulations.enableFullscreen, true)) {
 }
 
 // -------------------- Instructions --------------------
+// Back and Next hints shown at the bottom of each instruction page
 let instructionContinueText = `<div id="instructions-navigation">
     <hr>
     <div style="display: flex; flex-direction: row; justify-content: space-between;">
@@ -175,7 +199,7 @@ if (
   _.isEqual(Manipulations.showInstructions, true) &&
   !_.isEqual(keyLayout.name, "spectrometer")
 ) {
-  // Display video
+  // Instruction video
   timeline.push({
     type: InstructionsPlugin,
     pages: [
@@ -194,6 +218,9 @@ if (
 }
 
 // -------------------- Tutorial games --------------------
+// Random duration between 1 and 5 s, coherence 0.3 or 0.6, direction left or
+// right. No feedback or confidence. `deviation` is always recorded as `left`,
+// so `correct` does not reflect accuracy on tutorial trials.
 const tutorialGames = [
   `<h1>RDK Task</h1>` +
     `<h2>Practice Games</h2>` +
@@ -255,6 +282,8 @@ for (let t = 0; t < Manipulations.numTutorialTrials; t++) {
 }
 
 // -------------------- Practice games --------------------
+// 1500 ms of motion, coherence 0.3 or 0.6, direction left or right, with
+// feedback and no confidence.
 const practice = [
   `<h1>RDK Task</h1>` +
     `<h2>Practice Games</h2>` +
@@ -279,8 +308,7 @@ timeline.push({
   show_clickable_nav: keyLayout.showButtons,
 });
 
-// Attention-check question
-// November 26, 2023: Removed for testing new MRI controllers
+// Attention check removed on November 26, 2023 for testing new MRI controllers
 
 for (let t = 0; t < Manipulations.numPracticeTrials; t++) {
   const trialName = "practice";
@@ -317,7 +345,8 @@ for (let t = 0; t < Manipulations.numPracticeTrials; t++) {
   timeline.push(trial);
 }
 
-// -------------------- Calibration games --------------------
+// -------------------- Start of the main games --------------------
+// Screen shown before the calibration and main trials on desktop
 const main = [];
 
 if (Manipulations.numCalibrationOneTrials + Manipulations.numMainTrials > 0) {
@@ -338,7 +367,7 @@ if (Manipulations.numCalibrationOneTrials + Manipulations.numMainTrials > 0) {
       instructionContinueText
   );
 } else {
-  // Training setup with no calibration or main trials
+  // Shown when there are no calibration or main trials
   main.push(
     `<h1>RDK Task</h1>` +
       `<p>That concludes all the practice games.</p>` +
@@ -347,12 +376,11 @@ if (Manipulations.numCalibrationOneTrials + Manipulations.numMainTrials > 0) {
   );
 }
 
-// Attention-check question
-// November 26, 2023: Removed for testing new MRI controllers
+// Attention check removed on November 26, 2023 for testing new MRI controllers
 
 // -------------------- Spectrometer --------------------
-// If inside the spectrometer, wait until the signal key is pressed.
-// Else, use the standard pre-game screen.
+// On the spectrometer, wait for the scanner trigger key. Otherwise show the
+// start screen above.
 if (_.isEqual(keyLayout.name, "spectrometer")) {
   const spectrometer = [
     `<h1>RDK Task</h1>` +
@@ -382,7 +410,10 @@ if (_.isEqual(keyLayout.name, "spectrometer")) {
   });
 }
 
-// -------------------- Phase one calibration games --------------------
+// -------------------- Calibration games --------------------
+// Coherence starts at 0.2. The first two trials are named
+// `calibration-constant` and stay at 0.2. The plugin adjusts later trials
+// with a staircase. Confidence is asked on every fifth trial (t = 0, 5, 10, ...).
 for (let t = 0; t < Manipulations.numCalibrationOneTrials; t++) {
   let trialName = "calibration";
   if (t === 0 || t === 1) trialName = "calibration-constant";
@@ -420,10 +451,12 @@ for (let t = 0; t < Manipulations.numCalibrationOneTrials; t++) {
   timeline.push(trial);
 }
 
-// Attention-check question
-// November 26, 2023: Removed for testing new MRI controllers
+// Attention check removed on November 26, 2023 for testing new MRI controllers
 
 // -------------------- Main games --------------------
+// The coherence of 0.2 set here is replaced by the plugin with the low or
+// high coherence derived from calibration. Confidence is asked on every
+// fifth trial (t = 0, 5, 10, ...).
 for (let t = 0; t < Manipulations.numMainTrials; t++) {
   const trialName = "main";
   const k = 0.2;
@@ -459,7 +492,7 @@ for (let t = 0; t < Manipulations.numMainTrials; t++) {
   timeline.push(trial);
 }
 
-// Add end screen to the experiment
+// -------------------- End screen --------------------
 const end =
   `<h1>RDK Task</h1>` +
   `<h2>Task finished</h2>` +
@@ -473,7 +506,7 @@ timeline.push({
   show_clickable_nav: false,
   key_forward: keyLayout.right,
   on_start: () => {
-    // Save data on the end screen
+    // Download all data as CSV when the end screen appears
     jsPsych.data.get().localSave("csv", `${sessionId}.csv`);
   },
 });

@@ -1,3 +1,7 @@
+/**
+ * @file A single stimulus within a trial, such as fixation or dot motion.
+ * @author Henry Burgess <henry.burgess@wustl.edu>
+ */
 // Core modules
 import { Graphics } from "./Graphics";
 
@@ -5,7 +9,8 @@ import { Graphics } from "./Graphics";
 import { IRenderer, IStimulus } from "../../types";
 
 /**
- * Stimulus abstraction
+ * Holds the parameters of one stimulus, its key bindings and its active
+ * timer. `Runner` controls when it is shown and removed.
  */
 export class Stimulus {
   private parameters: IStimulus;
@@ -19,9 +24,9 @@ export class Stimulus {
   private postTrialHandler: any;
   private rendererParameters: IRenderer;
   private timer: number;
+
   /**
-   * Default constructor for Stimulus
-   * @param {IStimulus} parameters configuration information
+   * @param {IStimulus} parameters Stimulus name, components, timing, key bindings and handlers
    */
   constructor(parameters: IStimulus) {
     // Store parameters
@@ -43,15 +48,15 @@ export class Stimulus {
   }
 
   /**
-   * Get the parameters of the renderer
-   * @return {any}
+   * @return {any} The parameters object passed to the constructor
    */
   getParameters(): any {
     return this.parameters;
   }
 
   /**
-   * Setup the keybindings for the stimulus
+   * Add a `keyup` listener for each key binding, if the stimulus is
+   * interactive.
    */
   createKeybindings(): void {
     // Check if the stimulus can be interacted with
@@ -66,7 +71,7 @@ export class Stimulus {
   }
 
   /**
-   * Remove keybindings for the stimulus
+   * Remove the `keyup` listener for each key binding.
    */
   removeKeybindings(): void {
     // Unbind keys
@@ -81,8 +86,8 @@ export class Stimulus {
   }
 
   /**
-   * Set the timer of the stimuli
-   * @param {number} timer the timer
+   * Clear the current timer and store a new one.
+   * @param {number} timer Timer ID from `window.setTimeout`
    */
   setTimer(timer: number) {
     this.clearTimer();
@@ -90,15 +95,14 @@ export class Stimulus {
   }
 
   /**
-   * Retrieve the timer of the stimuli
-   * @return {number}
+   * @return {number} Timer ID of the current stage
    */
   getTimer(): number {
     return this.timer;
   }
 
   /**
-   * Clear the timer of the stimuli
+   * Clear the current timer, if there is one.
    */
   clearTimer(): void {
     if (this.timer !== null) {
@@ -107,24 +111,28 @@ export class Stimulus {
   }
 
   /**
-   * Retrieve the target element
-   * @return {any}
+   * @return {any} The jsPsych display element
    */
   getTarget(): any {
     return this.target;
   }
 
   /**
-   * Get the handler called after each trial
-   * @return {any}
+   * @return {any} Function called when the stimulus finishes
    */
   getPostTrialHandler(): any {
     return this.postTrialHandler;
   }
 
   /**
-   * Run the stimuli animations
-   * @param {any} parameters runner properties
+   * Draw each component listed in `parameters.components`, then bind a
+   * Two.js `update` handler that calls `step()` on every tracked element and
+   * start playback.
+   *
+   * A new `update` handler is bound on every call and none are removed during
+   * a trial. During the `motion` stimulus two handlers are bound (from
+   * `initial` and `motion`), so each dot is stepped twice per frame.
+   * @param {any} parameters Stimulus parameters, including `two`, `renderer`, `graphics` and `components`
    */
   static run(parameters: any): void {
     // Instantiate graphics.

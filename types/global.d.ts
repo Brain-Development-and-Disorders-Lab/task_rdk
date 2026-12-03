@@ -1,2 +1,5 @@
-// Global variables, mostly used for development purposes
-declare var __TARGET__: string; // Specify the target delivery medium
+/**
+ * Delivery target, set at build time by the webpack `DefinePlugin` from
+ * `--env target=...`. Either `"desktop"` (default) or `"spectrometer"`.
+ */
+declare var __TARGET__: string;

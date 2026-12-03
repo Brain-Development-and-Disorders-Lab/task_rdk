@@ -1,7 +1,7 @@
 /*
-Stylesheet for Bang et al. RDK task. Primary
-style features relate to slider input used for
-confidence estimate.
+Styles for the RDK task: page background, graphics container, confidence
+slider and control hints. The `inverted` class used by the `invertColors`
+setting is defined at the end of this file.
 
 Author: Henry Burgess <henry.burgess@wustl.edu>
 */
