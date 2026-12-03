@@ -15,6 +15,9 @@ import { Circle } from "two.js/src/shapes/circle";
  * circle on each `step()`.
  */
 export class Dot {
+  /** Number of sub-steps each frame is split into. See `step()`. */
+  private static readonly SUB_STEPS = 2;
+
   // Position relative to the aperture center
   private x: number;
   private y: number;
@@ -86,8 +89,24 @@ export class Dot {
   }
 
   /**
-   * Move the dot by one step. Called by each Two.js `update` handler bound in
-   * `Stimulus.run()`, once per handler per animation frame.
+   * Move the dot for one animation frame. Called once per frame by
+   * `Renderer.step()`.
+   *
+   * The frame is split into `SUB_STEPS` equal sub-steps, each covering
+   * `dotVelocity / SUB_STEPS` pixels, so the dot moves `dotVelocity` pixels per
+   * frame. Edge checks and noise dot direction changes are applied on each
+   * sub-step.
+   * @param {number} frameCount Two.js frame count
+   */
+  step(frameCount: number): void {
+    const distance = this.dotVelocity / Dot.SUB_STEPS;
+    for (let s = 0; s < Dot.SUB_STEPS; s++) {
+      this.subStep(frameCount, distance);
+    }
+  }
+
+  /**
+   * Move the dot by one sub-step.
    *
    * Coherent (`reference`) dots move in a fixed direction. After a coherent
    * dot has been inside the aperture and then leaves it by more than one dot
@@ -95,14 +114,15 @@ export class Dot {
    * the opposite side.
    *
    * Noise (`random`) dots change direction by up to π/8 radians on every
-   * sixth frame. A noise dot outside the aperture is moved to the mirrored
+   * sixth frame, once per sub-step. A noise dot outside the aperture is moved to the mirrored
    * position through the center.
    *
    * The Two.js circle is only moved while the new position is inside the
    * canvas.
    * @param {number} frameCount Two.js frame count
+   * @param {number} distance Distance to move in pixels
    */
-  step(frameCount: number): void {
+  private subStep(frameCount: number, distance: number): void {
     let x = this.x;
     let y = this.y;
 
@@ -138,8 +158,8 @@ export class Dot {
     }
 
     // Move the dot along its direction
-    x = x + this.dotVelocity * Math.cos(this.direction);
-    y = y + this.dotVelocity * Math.sin(this.direction);
+    x = x + distance * Math.cos(this.direction);
+    y = y + distance * Math.sin(this.direction);
     this.x = x;
     this.y = y;
 

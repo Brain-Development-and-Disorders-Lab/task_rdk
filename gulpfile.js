@@ -11,8 +11,6 @@ const del = require("del");
 const artefacts = (cb) => {
   // Copy all stimuli to build output
   gulp.src("./src/stimuli/**/*").pipe(gulp.dest("./dist/stimuli/"));
-  // Copy all resources to build output
-  gulp.src("./src/resources/**/*").pipe(gulp.dest("./dist/resources/"));
   cb();
 };
 

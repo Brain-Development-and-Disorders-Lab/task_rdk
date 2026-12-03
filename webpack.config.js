@@ -23,8 +23,6 @@ module.exports = (env) => {
         path.join(__dirname, "./dist"),
         // Stimuli path
         path.join(__dirname, "./src/stimuli"),
-        // Resources path
-        path.join(__dirname, "./src/resources"),
       ],
       // Required public path for assets
       contentBasePublicPath: "/stimuli",

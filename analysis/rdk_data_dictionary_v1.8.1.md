@@ -130,4 +130,4 @@ The trial counts can be changed with Gorilla manipulations. See "Configuration" 
 ## Notes
 
 - `trialTotalTime` is longer than the sum of the fixed durations and the `*TotalTime` values, because of timer and rendering delays between stimuli. In testing the difference was between about 30 and 75 ms per trial, and it varies by machine.
-- In the current code, coherent dots move 4 pixels per frame, twice the configured `dotVelocity` of 2, because the dots are stepped by two animation handlers during the motion stimulus. Speed in degrees per second depends on the display and its refresh rate.
+- Dots move 4 pixels per frame (`dotVelocity` of `4`). Speed in degrees per second depends on the display and its refresh rate.

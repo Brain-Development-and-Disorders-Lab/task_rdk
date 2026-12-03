@@ -125,19 +125,13 @@ export class Stimulus {
   }
 
   /**
-   * Draw each component listed in `parameters.components`, then bind a
-   * Two.js `update` handler that calls `step()` on every tracked element and
-   * start playback.
-   *
-   * A new `update` handler is bound on every call and none are removed during
-   * a trial. During the `motion` stimulus two handlers are bound (from
-   * `initial` and `motion`), so each dot is stepped twice per frame.
-   * @param {any} parameters Stimulus parameters, including `two`, `renderer`, `graphics` and `components`
+   * Draw each component listed in `parameters.components` and start Two.js
+   * playback. Elements are stepped by the `update` handler bound in the
+   * `Renderer` constructor.
+   * @param {any} parameters Stimulus parameters, including `two`, `graphics` and `components`
    */
   static run(parameters: any): void {
-    // Instantiate graphics.
     const two = parameters.two;
-    const renderer = parameters.renderer;
     const graphics = parameters.graphics as Graphics;
 
     for (let c = 0; c < parameters.components.length; c++) {
@@ -169,15 +163,6 @@ export class Stimulus {
       }
     }
 
-    two
-      .bind("update", (frameCount: number) => {
-        for (let d = 0; d < renderer.getElements().length; d++) {
-          const element = renderer.getElements()[d];
-          if (element.step) {
-            element.step(frameCount);
-          }
-        }
-      })
-      .play();
+    two.play();
   }
 }

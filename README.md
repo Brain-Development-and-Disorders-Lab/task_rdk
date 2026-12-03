@@ -13,7 +13,7 @@ This task is built with the [jsPsych](https://www.jspsych.org/7.3/) 7.3 library 
 - `locales`: participant-facing text loaded with i18next.
 - `types`: TypeScript type definitions.
 - `test`: Jest unit and integration test files. These are placeholders and contain no tests yet.
-- `analysis`: the data dictionary and analysis scripts.
+- `analysis`: data dictionaries for each version of the recorded data.
 
 ## Task Structure
 

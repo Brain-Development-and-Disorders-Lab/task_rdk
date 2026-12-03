@@ -24,7 +24,7 @@ import { Manipulations } from "../index";
  * to canvas coordinates with `Renderer.translate()`.
  *
  * Shapes created with `update` set to `true` are added to a list of tracked
- * elements. Tracked elements are stepped on each frame if they have a
+ * elements. Tracked elements are stepped once per frame if they have a
  * `step()` method, and are removed from the scene between stimuli by
  * `Graphics.reset()`.
  */
@@ -56,6 +56,23 @@ export class Renderer {
     this.height = parameters.height;
     this.renderLayer = null;
     this.elements = [];
+
+    // Step the tracked elements once per frame for the whole trial
+    this.target.bind("update", (frameCount: number) => this.step(frameCount));
+  }
+
+  /**
+   * Call `step()` on every tracked element that has one. Bound to the Two.js
+   * `update` event in the constructor, so it runs once per animation frame.
+   * @param {number} frameCount Two.js frame count
+   */
+  step(frameCount: number): void {
+    for (let e = 0; e < this.elements.length; e++) {
+      const element = this.elements[e];
+      if (element && element.step) {
+        element.step(frameCount);
+      }
+    }
   }
 
   /**
